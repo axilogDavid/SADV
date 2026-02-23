@@ -9,6 +9,7 @@ import { genererDSN, genererNomFichier } from '../services/dsn-generator'
 import { telechargerFichier } from '../services/file-download'
 import { dateAujourdhuiJJMMAAAA } from '../services/dsn-blocks'
 import { sauvegarder as sauvegarderHistorique } from '../services/historique-storage'
+import { generateId } from '../services/generate-id'
 
 // --- Config selection ---
 const entreprises = ref(getEntreprises())
@@ -146,7 +147,7 @@ async function generer() {
 
   // Sauvegarder dans l'historique (IndexedDB)
   const signalement: SignalementSADV = {
-    id: crypto.randomUUID(),
+    id: generateId(),
     entrepriseId: entreprise.id,
     etablissementId: etablissement.id,
     entrepriseRaisonSociale: entreprise.raisonSociale,

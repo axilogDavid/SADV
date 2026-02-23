@@ -7,8 +7,11 @@ import {
   getEntreprises, sauvegarderEntreprise, supprimerEntreprise,
   getEtablissementsParEntreprise, sauvegarderEtablissement, supprimerEtablissement,
   getContact, sauvegarderContact,
+  exporterConfig, importerConfig,
 } from '../services/config-storage'
+import { telechargerFichier } from '../services/file-download'
 import { validerEntreprise, validerEtablissement, validerSIRET, validerEmail } from '../services/validators'
+import { generateId } from '../services/generate-id'
 
 // === State ===
 const entreprises = ref<Entreprise[]>(getEntreprises())
@@ -67,7 +70,7 @@ function sauverEntreprise() {
 
   const now = new Date().toISOString()
   const ent: Entreprise = {
-    id: entForm.value.id || crypto.randomUUID(),
+    id: entForm.value.id || generateId(),
     siren: entForm.value.siren!,
     raisonSociale: entForm.value.raisonSociale!,
     adresseVoie: entForm.value.adresseVoie!,
@@ -131,7 +134,7 @@ function sauverEtablissement() {
   const now = new Date().toISOString()
   const siret = etabForm.value.siret!
   const etab: Etablissement = {
-    id: etabForm.value.id || crypto.randomUUID(),
+    id: etabForm.value.id || generateId(),
     entrepriseId: selectedEntrepriseId.value,
     siret,
     nic: siret.substring(9, 14),
@@ -176,6 +179,44 @@ function sauverContact() {
   mode.value = 'liste'
 }
 
+// === Export / Import ===
+
+const importInput = ref<HTMLInputElement | null>(null)
+const messageImport = ref<string>('')
+
+function exporterConfiguration() {
+  const json = exporterConfig()
+  const date = new Date().toISOString().slice(0, 10)
+  telechargerFichier(json, `sadv-config-${date}.json`)
+}
+
+function declencherImport() {
+  importInput.value?.click()
+}
+
+function onFichierImport(event: Event) {
+  const input = event.target as HTMLInputElement
+  const fichier = input.files?.[0]
+  if (!fichier) return
+
+  messageImport.value = ''
+  const reader = new FileReader()
+  reader.onload = () => {
+    try {
+      importerConfig(reader.result as string)
+      entreprises.value = getEntreprises()
+      contactForm.value = getContact() || { civilite: '01' as Civilite, nom: '', prenom: '', telephone: '', email: '' }
+      selectedEntrepriseId.value = ''
+      messageImport.value = 'Configuration importee avec succes.'
+    } catch (e: unknown) {
+      messageImport.value = e instanceof Error ? e.message : 'Erreur lors de l\'import.'
+    }
+  }
+  reader.readAsText(fichier)
+  // Reset pour permettre de reimporter le meme fichier
+  input.value = ''
+}
+
 function annuler() {
   mode.value = 'liste'
 }
@@ -184,6 +225,14 @@ function annuler() {
 <template>
   <div>
     <h2>Configuration</h2>
+
+    <!-- Barre Export / Import -->
+    <div class="export-import-bar">
+      <button class="btn btn-sm" @click="exporterConfiguration">Exporter la configuration</button>
+      <button class="btn btn-sm" @click="declencherImport">Importer une configuration</button>
+      <input ref="importInput" type="file" accept=".json" class="hidden" @change="onFichierImport" />
+      <span v-if="messageImport" class="alert alert-success alert-inline">{{ messageImport }}</span>
+    </div>
 
     <!-- Mode Liste -->
     <template v-if="mode === 'liste'">
@@ -470,5 +519,32 @@ function annuler() {
   background: #e0f2fe;
   color: #0c4a6e;
   border: 1px solid #7dd3fc;
+}
+
+.export-import-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 12px;
+  background: #f9fafb;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+}
+
+.alert-success {
+  background: #d1fae5;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+}
+
+.alert-inline {
+  padding: 4px 12px;
+  font-size: 0.85rem;
+  border-radius: 4px;
+}
+
+.hidden {
+  display: none;
 }
 </style>

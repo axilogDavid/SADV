@@ -106,3 +106,74 @@ export function incrementerNumeroOrdre(siret: string): void {
   const current = lire<number>(key, 0)
   ecrire(key, current + 1)
 }
+
+// === Export / Import configuration ===
+
+interface ConfigExport {
+  version: number
+  exportDate: string
+  entreprises: Entreprise[]
+  etablissements: Etablissement[]
+  contact: ContactEmetteur | null
+  compteurs: Record<string, number>
+}
+
+export function exporterConfig(): string {
+  const compteurs: Record<string, number> = {}
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i)
+    if (key && key.startsWith(KEY_COMPTEUR_PREFIX)) {
+      const siret = key.substring(KEY_COMPTEUR_PREFIX.length)
+      compteurs[siret] = lire<number>(key, 0)
+    }
+  }
+
+  const data: ConfigExport = {
+    version: 1,
+    exportDate: new Date().toISOString(),
+    entreprises: getEntreprises(),
+    etablissements: getEtablissements(),
+    contact: getContact(),
+    compteurs,
+  }
+
+  return JSON.stringify(data, null, 2)
+}
+
+export function importerConfig(json: string): void {
+  let data: ConfigExport
+  try {
+    data = JSON.parse(json)
+  } catch {
+    throw new Error('Le fichier n\'est pas un JSON valide.')
+  }
+
+  if (!data || data.version !== 1) {
+    throw new Error('Format de fichier non reconnu (version manquante ou invalide).')
+  }
+  if (!Array.isArray(data.entreprises) || !Array.isArray(data.etablissements)) {
+    throw new Error('Format de fichier invalide (entreprises ou etablissements manquants).')
+  }
+
+  ecrire(KEY_ENTREPRISES, data.entreprises)
+  ecrire(KEY_ETABLISSEMENTS, data.etablissements)
+
+  if (data.contact) {
+    ecrire(KEY_CONTACT, data.contact)
+  } else {
+    localStorage.removeItem(KEY_CONTACT)
+  }
+
+  // Supprimer les anciens compteurs puis ecrire les nouveaux
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i)
+    if (key && key.startsWith(KEY_COMPTEUR_PREFIX)) {
+      localStorage.removeItem(key)
+    }
+  }
+  if (data.compteurs && typeof data.compteurs === 'object') {
+    for (const [siret, valeur] of Object.entries(data.compteurs)) {
+      ecrire(KEY_COMPTEUR_PREFIX + siret, valeur)
+    }
+  }
+}

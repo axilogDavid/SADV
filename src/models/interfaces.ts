@@ -79,6 +79,7 @@ export interface SignalementSADV {
   etablissementEnseigne: string
   natureEvenement: NatureEvenement
   numeroOrdre: number
+  referenceMetier?: string // partie libre de l'identifiant metier (S20.G00.05.009)
   dateSignalement: string // format JJMMAAAA
   individu: IndividuNonSalarie
   fichierDsn: string // contenu brut du fichier DSN

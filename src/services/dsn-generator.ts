@@ -14,7 +14,11 @@ import {
   blocIndividuNonSalarie,
   blocTotal,
   dateAujourdhuiJJMMAAAA,
+  normaliserTexte,
 } from './dsn-blocks'
+
+/** Longueur maximale de la rubrique S20.G00.05.009 (type X, [1,15]). */
+export const IDENTIFIANT_METIER_MAX = 15
 
 export interface GenerationParams {
   entreprise: Entreprise
@@ -23,7 +27,34 @@ export interface GenerationParams {
   individu: IndividuNonSalarie
   numeroOrdre: number
   dateSignalement: string // JJMMAAAA - utilise pour le nom de fichier
+  referenceMetier?: string // reference libre saisie ; a defaut, le SIREN est utilise
   modeTest?: boolean // true = envoi de test, false = reel
+}
+
+/**
+ * Construit l'identifiant metier (S20.G00.05.009) : [prefixe]-[numero d'ordre].
+ * Le prefixe est la reference saisie par l'utilisateur si elle est renseignee,
+ * sinon le SIREN. Le numero d'ordre en suffixe rend l'identifiant unique par
+ * etablissement, y compris si la meme reference est reutilisee.
+ */
+export function construireIdentifiantMetier(
+  siren: string,
+  numeroOrdre: number,
+  referenceMetier?: string,
+): string {
+  const reference = (referenceMetier || '').trim()
+  const prefixe = reference ? normaliserTexte(reference) : siren
+  const identifiant = `${prefixe}-${String(numeroOrdre)}`
+
+  if (identifiant.length > IDENTIFIANT_METIER_MAX) {
+    throw new Error(
+      `Identifiant metier trop long : "${identifiant}" fait ${identifiant.length} caracteres ` +
+      `alors que la rubrique S20.G00.05.009 en accepte ${IDENTIFIANT_METIER_MAX} au maximum. ` +
+      `Raccourcissez la reference.`,
+    )
+  }
+
+  return identifiant
 }
 
 /**
@@ -37,12 +68,12 @@ export function genererDSN(params: GenerationParams): string {
     contact,
     individu,
     numeroOrdre,
+    referenceMetier,
     modeTest = false,
   } = params
 
   const dateConstitution = dateAujourdhuiJJMMAAAA()
-  // Identifiant metier : SIREN (9 car.) + tiret + numero ordre sans zeros = max 15 car.
-  const identifiantMetier = `${entreprise.siren}-${String(numeroOrdre)}`
+  const identifiantMetier = construireIdentifiantMetier(entreprise.siren, numeroOrdre, referenceMetier)
 
   // Assembler tous les blocs dans l'ordre
   const lignes: string[] = []

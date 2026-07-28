@@ -45,6 +45,7 @@ function formaterDate(dateJJMMAAAA: string): string {
           <th>Individu</th>
           <th>Entreprise</th>
           <th>Etablissement</th>
+          <th>Reference</th>
           <th>N° ordre</th>
           <th>Fichier</th>
           <th>Actions</th>
@@ -56,6 +57,7 @@ function formaterDate(dateJJMMAAAA: string): string {
           <td>{{ s.individu.nomFamille }} {{ s.individu.prenoms }}</td>
           <td>{{ s.entrepriseRaisonSociale }}</td>
           <td>{{ s.etablissementEnseigne }}</td>
+          <td class="mono">{{ s.referenceMetier || '-' }}</td>
           <td class="mono">{{ String(s.numeroOrdre).padStart(6, '0') }}</td>
           <td class="mono">{{ s.nomFichier }}</td>
           <td class="actions-cell">

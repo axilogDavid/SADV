@@ -69,6 +69,30 @@ export function validerNTT(ntt: string): ValidationResult {
   return ok()
 }
 
+/** Longueur maximale de la reference metier saisie par l'utilisateur. */
+export const REFERENCE_METIER_MAX = 8
+
+/**
+ * Valide la reference metier (partie libre de l'identifiant metier S20.G00.05.009).
+ * Facultative. Si renseignee : 8 caracteres maximum, lettres, chiffres et tirets.
+ * La rubrique DSN est limitee a 15 caracteres et le numero d'ordre y est concatene,
+ * d'ou la limite a 8. Les autres caracteres sont refuses car les valeurs DSN sont
+ * encadrees par des apostrophes simples (une apostrophe casserait la ligne generee).
+ */
+export function validerReferenceMetier(reference: string): ValidationResult {
+  const ref = (reference || '').trim()
+  if (ref.length === 0) {
+    return ok()
+  }
+  if (ref.length > REFERENCE_METIER_MAX) {
+    return erreur('referenceMetier', `La reference ne doit pas depasser ${REFERENCE_METIER_MAX} caracteres`)
+  }
+  if (!/^[A-Za-z0-9-]+$/.test(ref)) {
+    return erreur('referenceMetier', 'La reference ne peut contenir que des lettres, des chiffres et des tirets')
+  }
+  return ok()
+}
+
 /**
  * Valide un SIREN (9 chiffres).
  */

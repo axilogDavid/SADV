@@ -4,8 +4,8 @@ import type { IndividuNonSalarie, Sexe, TypeIdentifiant, SignalementSADV } from 
 import FormInput from '../components/FormInput.vue'
 import FormSelect from '../components/FormSelect.vue'
 import { getEntreprises, getEtablissementsParEntreprise, getContact, getProchainNumeroOrdre, incrementerNumeroOrdre } from '../services/config-storage'
-import { validerIndividu } from '../services/validators'
-import { genererDSN, genererNomFichier } from '../services/dsn-generator'
+import { validerIndividu, validerReferenceMetier, REFERENCE_METIER_MAX } from '../services/validators'
+import { genererDSN, genererNomFichier, construireIdentifiantMetier } from '../services/dsn-generator'
 import { telechargerFichier } from '../services/file-download'
 import { dateAujourdhuiJJMMAAAA } from '../services/dsn-blocks'
 import { sauvegarder as sauvegarderHistorique } from '../services/historique-storage'
@@ -55,7 +55,24 @@ const codePostal = ref('')
 const commune = ref('')
 const pays = ref('FR')
 
+const referenceMetier = ref('')
 const modeTest = ref(false)
+
+/** Apercu de l'identifiant metier (S20.G00.05.009) tel qu'il sera genere. */
+const apercuIdentifiantMetier = computed(() => {
+  const entreprise = entreprises.value.find(e => e.id === selectedEntrepriseId.value)
+  const etablissement = etablissements.value.find(e => e.id === selectedEtablissementId.value)
+  if (!entreprise || !etablissement) return ''
+  try {
+    return construireIdentifiantMetier(
+      entreprise.siren,
+      getProchainNumeroOrdre(etablissement.siret),
+      referenceMetier.value,
+    )
+  } catch {
+    return ''
+  }
+})
 
 const sexeOptions = [
   { value: '01', label: 'Homme' },
@@ -70,6 +87,7 @@ const typeIdOptions = [
 // --- Validation ---
 const erreurs = ref<Record<string, string>>({})
 const messageSucces = ref('')
+const messageErreur = ref('')
 
 function construireIndividu(): IndividuNonSalarie {
   return {
@@ -96,6 +114,7 @@ function construireIndividu(): IndividuNonSalarie {
 function valider(): boolean {
   erreurs.value = {}
   messageSucces.value = ''
+  messageErreur.value = ''
 
   if (!selectedEntrepriseId.value) {
     erreurs.value['entreprise'] = 'Veuillez selectionner une entreprise'
@@ -117,6 +136,13 @@ function valider(): boolean {
     }
   }
 
+  const resultReference = validerReferenceMetier(referenceMetier.value)
+  if (!resultReference.valide) {
+    for (const err of resultReference.erreurs) {
+      erreurs.value[err.champ] = err.message
+    }
+  }
+
   return Object.keys(erreurs.value).length === 0
 }
 
@@ -129,16 +155,26 @@ async function generer() {
   const individu = construireIndividu()
   const dateSignalement = dateAujourdhuiJJMMAAAA()
   const numeroOrdre = getProchainNumeroOrdre(etablissement.siret)
+  // Majuscules : c'est la forme qui part dans le fichier DSN, l'historique doit
+  // afficher la meme valeur que celle restituee dans le compte rendu metier.
+  const reference = referenceMetier.value.trim().toUpperCase() || undefined
 
-  const contenu = genererDSN({
-    entreprise,
-    etablissement,
-    contact,
-    individu,
-    numeroOrdre,
-    dateSignalement,
-    modeTest: modeTest.value,
-  })
+  let contenu: string
+  try {
+    contenu = genererDSN({
+      entreprise,
+      etablissement,
+      contact,
+      individu,
+      numeroOrdre,
+      dateSignalement,
+      referenceMetier: reference,
+      modeTest: modeTest.value,
+    })
+  } catch (e) {
+    messageErreur.value = e instanceof Error ? e.message : String(e)
+    return
+  }
 
   const nomFichier = genererNomFichier(etablissement.siret, numeroOrdre, dateSignalement)
 
@@ -154,6 +190,7 @@ async function generer() {
     etablissementEnseigne: etablissement.enseigne || etablissement.siret,
     natureEvenement: '06',
     numeroOrdre,
+    referenceMetier: reference,
     dateSignalement,
     individu,
     fichierDsn: contenu,
@@ -256,6 +293,21 @@ function rechargerConfig() {
       <!-- Options et generation -->
       <fieldset class="fieldset">
         <legend>Options</legend>
+        <FormInput
+          label="Reference (facultative)"
+          v-model="referenceMetier"
+          :maxlength="REFERENCE_METIER_MAX"
+          placeholder="DOSSIER1"
+          :error="erreurs['referenceMetier']"
+        />
+        <p class="field-hint">
+          Reportee dans l'identifiant metier du signalement (S20.G00.05.009), suivie du numero d'ordre.
+          {{ REFERENCE_METIER_MAX }} caracteres maximum, lettres, chiffres et tirets.
+          Si le champ est vide, le SIREN est utilise.
+          <template v-if="apercuIdentifiantMetier">
+            Valeur generee : <span class="mono">{{ apercuIdentifiantMetier }}</span>
+          </template>
+        </p>
         <label class="checkbox-label">
           <input type="checkbox" v-model="modeTest" />
           Mode test (fichier de test, pas de depot reel)
@@ -270,6 +322,10 @@ function rechargerConfig() {
 
       <div v-if="messageSucces" class="alert alert-success">
         {{ messageSucces }}
+      </div>
+
+      <div v-if="messageErreur" class="alert alert-danger">
+        {{ messageErreur }}
       </div>
     </template>
   </div>
@@ -359,6 +415,23 @@ function rechargerConfig() {
   background: #d1fae5;
   color: #065f46;
   border: 1px solid #6ee7b7;
+}
+
+.alert-danger {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.field-hint {
+  color: #6b7280;
+  font-size: 0.8rem;
+  margin: -4px 0 12px;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #374151;
 }
 
 .validation-error {
